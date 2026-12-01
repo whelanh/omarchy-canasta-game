@@ -1941,29 +1941,71 @@ function coachDiscardOptions(state) {
   return state.hand.filter(card => !card.redThree);
 }
 
+// How likely the next opponent is to hold at least `need` of the `copies` of a
+// rank still unseen, drawing `hand` cards from `unseen` (hypergeometric).
+function coachHoldChance(copies, unseen, hand, need) {
+  if (copies < need || unseen <= 0) return 0;
+  const choose = (n, k) => {
+    if (k < 0 || k > n) return 0;
+    let r = 1;
+    for (let i = 1; i <= k; i++) r = r * (n - k + i) / i;
+    return r;
+  };
+  const total = choose(unseen, hand);
+  let below = 0;
+  for (let k = 0; k < need; k++) below += choose(copies, k) * choose(unseen - copies, hand - k);
+  return Math.max(0, Math.min(1, 1 - below / total));
+}
+
+// What a discard is likely to hand the opponents. A discard only helps them if
+// the next player takes the pile with it, so the risk is the chance they can
+// take it times what the pile is worth to them: the card itself, the pile's
+// cards, and progress toward a canasta. A frozen pile (they have not melded,
+// or it holds a wild or red 3) needs a natural pair in hand; an unfrozen one
+// can be taken by laying the card on their meld. A wild or black 3 on top
+// cannot be taken at all.
 function coachDiscardRisk(state, card) {
   let risk = 0;
+  if (state.melds.some(meld => meld.team === 0 && validateLayoff(meld, [card]).ok)) risk += 5;
+  if (card.blackThree) return risk - 10;
+  if (card.wild) return risk;
+  const pile = state.pile ?? [];
   const opponentMelds = state.melds.filter(meld => meld.team === 1);
+  const theyMelded = state.theirMelded ?? opponentMelds.length > 0;
+  const frozen = !theyMelded || pile.some(item => item.wild || item.redThree);
+  const pileCards = pile.length;
+  const pilePoints = pile.reduce((sum, item) => sum + item.meldValue, 0);
   const oppLayoff = opponentMelds.find(meld => validateLayoff(meld, [card]).ok);
+
+  // The rank's copies the user cannot account for, and the next player's hand.
+  const seenOfRank = state.hand.filter(item => item.rank === card.rank).length
+    + pile.filter(item => item.rank === card.rank).length
+    + state.melds.reduce((sum, meld) => sum + meld.cards.filter(item => item.rank === card.rank).length, 0);
+  const copies = Math.max(0, 8 - seenOfRank);
+  const unseen = Math.max(1, 108 - state.hand.length - pileCards - state.melds.reduce((sum, meld) => sum + meld.cards.length, 0)
+    - (state.red0 ?? 0) - (state.red1 ?? 0));
+  const nextHand = Math.max(1, Math.round((state.oppCount ?? 22) / 2));
+  const pair = coachHoldChance(copies, unseen, nextHand, 2);
+  const single = coachHoldChance(copies, unseen, nextHand, 1);
+
+  // What taking the pile with this card is worth to them.
+  let gift = card.meldValue + pilePoints * 0.6 + pileCards * 6;
+  let take;
   if (oppLayoff) {
     const count = oppLayoff.cards.length;
-    if (count >= 7) {
-      risk += card.meldValue + 2;
-    } else {
-      // Handing an opponent a card for a meld they already started gives them
-      // its value and pushes them toward a canasta.
-      const bonus = oppLayoff.cards.some(c => c.wild) ? 300 : 500;
+    const bonus = oppLayoff.cards.some(item => item.wild) ? 300 : 500;
+    if (count < 7) {
       const need = 7 - count;
       const confidence = need <= 2 ? 0.55 : need <= 4 ? 0.3 : 0.15;
-      risk += card.meldValue + bonus * confidence / 7;
-      if (count === 6) risk += bonus;
+      gift += bonus * confidence / 7;
+      if (count === 6) gift += bonus;
     }
+    take = frozen ? pair : 0.95;
   } else {
-    risk += card.meldValue * (opponentMelds.length ? 0.15 : 0.35);
+    // An unfrozen pile can also be taken with one natural and a wild.
+    take = frozen ? pair : Math.min(1, pair + (single - pair) * 0.45);
   }
-  if (state.melds.some(meld => meld.team === 0 && validateLayoff(meld, [card]).ok)) risk += 5;
-  if (card.blackThree) risk -= 10;
-  return risk;
+  return risk + take * gift;
 }
 
 function coachTerminal(state, discard) {
