@@ -584,7 +584,7 @@ const rankLabel = rank => RANK_LABEL[rank] ?? String(rank);
 function cardName(card) {
   if (card.wild && card.rank === 0) return 'a Joker';
   if (card.wild) return 'a 2';
-  return `${rankLabel(card.rank)} of ${SUIT_CLASS[card.suit]}`;
+  return `${rankLabel(card.rank)} of ${SUIT_CLASS[card.suit]}s`;
 }
 
 const SUIT_SYMBOL = ['♠', '♥', '♦', '♣'];
