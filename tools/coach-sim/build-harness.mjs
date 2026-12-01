@@ -36,7 +36,9 @@ export function buildHarness(outPath = out, inPath = gameHtml) {
     + 'const COACH_PROGRESS_SCALE = Number(launchParam(\'progressscale\') ?? 1);\n'
     + 'const COACH_GOOUT_BONUS = Number(launchParam(\'goout\') ?? 100);\n'
     + 'const COACH_WILD_KEEP = Number(launchParam(\'wildkeep\') ?? 0);\n'
-    + 'const COACH_FREEZE = Number(launchParam(\'freeze\') ?? 0);'
+    + 'const COACH_FREEZE = Number(launchParam(\'freeze\') ?? 0);\n'
+    + 'const COACH_PAIR_HOLD = Number(launchParam(\'pairhold\') ?? 0);\n'
+    + 'const COACH_PAIR_PREMELD = Number(launchParam(\'pairpremeld\') ?? 0);'
   );
 
   // Wild keep bonus (testing whether held wilds are under-valued).
@@ -84,6 +86,20 @@ export function buildHarness(outPath = out, inPath = gameHtml) {
     + '    + coachFreezeBenefit(state, discard);\n'
     + '  return { value, discard, goingOut };\n'
     + '}'
+  );
+
+  // Pair hold: value each natural pair (or more) kept in hand as a way to take
+  // the pile when an opponent discards that rank, growing with the pile's size.
+  // Off before the team's first meld unless pairpremeld is set.
+  patch(
+    '  for (const card of state.hand) {\n    if (card.blackThree) value += card.meldValue * 0.4;',
+    '  if (COACH_PAIR_HOLD && (COACH_PAIR_PREMELD || !firstMeldPending)) {\n'
+    + '    const pileSize = (state.pile ?? []).length;\n'
+    + '    for (const [, cards] of byRank) {\n'
+    + '      if (cards.length >= 2) value += COACH_PAIR_HOLD * (1 + pileSize / 5);\n'
+    + '    }\n'
+    + '  }\n'
+    + '  for (const card of state.hand) {\n    if (card.blackThree) value += card.meldValue * 0.4;'
   );
 
   // Scale the canasta-progress heuristic.

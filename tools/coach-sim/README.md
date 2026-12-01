@@ -40,6 +40,10 @@ node tools/coach-sim/sim.mjs
 - `wildkeep` — flat bonus per wild card held in hand (tests wild valuation).
 - `freeze` — when 1, price the benefit of discarding a wild to freeze the pile
   and deny an opponent a near-complete Canasta.
+- `pairhold` — value per natural pair (or more) kept in hand, scaled by
+  `1 + pile size / 5`: the chance to take the pile when an opponent discards
+  that rank. Applies after the team's first meld; `pairpremeld=1` applies it
+  from the start of the hand.
 - `seed` — RNG seed; `sim.mjs` sets it per hand so runs are reproducible.
 
 To add a knob for a new experiment, add its `launchParam(...)` read in
