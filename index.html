@@ -1669,6 +1669,8 @@ function coachCloneState() {
     red1: redThrees[1].length,
     stockCount: stock.length,
     discardCount: discard.length,
+    pile: discard.slice(),
+    theirMelded: meldedThisRound[1],
   };
 }
 
@@ -2131,28 +2133,46 @@ function coachTakeState(stagedCards) {
   state.turnMeldValue = check.points;
   state.melded0 = true;
   state.discardCount = 0;
+  state.pile = [];
   return { state, target, usedCards, promised, check, goingOut };
 }
 
+// The cards the user cannot see: the stock and the other three hands, all
+// mixed together, since a player knows what has been played but not where the
+// rest are. The Coach never reads the stock itself.
+function coachUnseenCards() {
+  const seen = new Set();
+  const mark = cards => cards.forEach(card => seen.add(card.id));
+  mark(hands[0]);
+  mark(discard);
+  melds.forEach(meld => mark(meld.cards));
+  redThrees.forEach(mark);
+  return makeDeck().filter(card => !seen.has(card.id));
+}
+
+// What drawing from the stock is worth on average: each kind of card the user
+// has not seen, weighted by how many of it are still out there.
 function coachDrawEstimate(base) {
   if (!stock.length) return coachEvaluate(base);
-  const candidates = [];
-  const step = Math.max(1, Math.floor(stock.length / 4));
-  for (let i = 0; i < stock.length && candidates.length < 4; i += step) {
-    const card = stock[i];
-    if (card && !card.redThree) candidates.push(card);
+  const unseen = coachUnseenCards().filter(card => !card.redThree);
+  if (!unseen.length) return coachEvaluate(base);
+  const kinds = new Map();
+  for (const card of unseen) {
+    const key = card.wild ? 'wild' : `${card.rank}`;
+    if (!kinds.has(key)) kinds.set(key, { card, count: 0 });
+    kinds.get(key).count++;
   }
-  if (!candidates.length) return coachEvaluate(base);
-  const deadline = performance.now() + 8;
-  let sum = 0, count = 0;
-  for (const card of candidates) {
-    if (performance.now() > deadline) break;
+  const ordered = [...kinds.values()].sort((a, b) => b.count - a.count);
+  const deadline = performance.now() + 14;
+  let sum = 0, weight = 0;
+  for (const { card, count } of ordered) {
+    if (weight && performance.now() > deadline) break;
     const state = coachClone(base);
     state.hand.push(card);
-    const plan = coachSearch(state, { depth: 1, width: 16, budget: 3 });
-    if (plan) { sum += plan.value; count++; }
+    const plan = coachSearch(state, { depth: 1, width: 16, budget: 2 });
+    if (plan) { sum += plan.value * count; weight += count; }
   }
-  return count ? sum / count : coachEvaluate(base);
+  return weight ? sum / weight : coachEvaluate(base);
 }
 
 function coachTakeReason(take, top) {
@@ -2178,7 +2198,8 @@ function coachDrawAdvice() {
   if (discard.length < 3 && !tempting) return null;
   const takePlan = coachSearch(take.state);
   if (!takePlan) return null;
-  const redChance = stock.length ? stock.filter(card => card.redThree).length / stock.length : 0;
+  const unseen = coachUnseenCards();
+  const redChance = unseen.length ? unseen.filter(card => card.redThree).length / unseen.length : 0;
   const drawValue = coachDrawEstimate(coachCloneState()) + redChance * 100;
   if (takePlan.value - drawValue > COACH_MARGIN) {
     return { text: `Take the pile (${discard.length} card${discard.length === 1 ? '' : 's'}): ${coachTakeReason(take, topCard())}`, kind: 'draw' };
