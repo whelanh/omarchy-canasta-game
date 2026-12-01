@@ -15,6 +15,8 @@
 // Each policy is an object of knobs (see build-harness.mjs): ps, wp, goout.
 // The first policy is the baseline; others are compared to it on the same seeds.
 import { chromium } from 'playwright-core';
+import os from 'node:os';
+import path from 'node:path';
 import { buildHarness } from './build-harness.mjs';
 
 const N = Number(process.env.N ?? '500');
@@ -29,7 +31,9 @@ async function runPolicy(p) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  const h = p.harness ?? harness;
+  // A policy may name its own game file (`game`) to compare two versions of
+  // the Coach on the same deals; it is instrumented into its own copy.
+  const h = p.harness ?? (p.game ? buildHarness(path.join(os.tmpdir(), `canasta-coach-sim-${p.name}.html`), path.resolve(p.game)) : harness);
   const params = new URLSearchParams();
   params.set('wildpenalty', String(p.wp ?? 0));
   params.set('progressscale', String(p.ps ?? 1));
@@ -166,18 +170,22 @@ for (const pol of policies) {
     pol.vsBase = { n, meanFinalDiff: +md.toFixed(1), se: +(sd / Math.sqrt(n)).toFixed(1), flippedToBWin: bWins, flippedToAWin: aWins, ties };
   } else {
     let diffSum = 0, better = 0, worse = 0, tie = 0, wildDiff = 0;
-    const diffs = [];
+    const diffs = [], netDiffs = [];
     for (const r of pol.rows) {
       const a = bySeed.get(r.seed);
       if (!a || a.err || r.err || a.round0 === null || r.round0 === null) continue;
       n++;
       const d = r.round0 - a.round0;
       diffs.push(d); diffSum += d; wildDiff += (r.wilds0 - a.wilds0);
+      // Net: our round score minus theirs, which is what wins a match.
+      netDiffs.push((r.round0 - r.round1) - (a.round0 - a.round1));
       if (d > 0) better++; else if (d < 0) worse++; else tie++;
     }
     const md = diffSum / n;
     const sd = Math.sqrt(diffs.reduce((a, d) => a + (d - md) ** 2, 0) / n);
-    pol.vsBase = { n, meanDiff: +md.toFixed(1), se: +(sd / Math.sqrt(n)).toFixed(1), better, worse, tie, meanWildDiff: +(wildDiff / n).toFixed(2) };
+    const mn = netDiffs.reduce((x, y) => x + y, 0) / n;
+    const sn = Math.sqrt(netDiffs.reduce((x, d) => x + (d - mn) ** 2, 0) / n);
+    pol.vsBase = { n, meanDiff: +md.toFixed(1), se: +(sd / Math.sqrt(n)).toFixed(1), meanNetDiff: +mn.toFixed(1), netSe: +(sn / Math.sqrt(n)).toFixed(1), better, worse, tie, meanWildDiff: +(wildDiff / n).toFixed(2) };
   }
 }
 

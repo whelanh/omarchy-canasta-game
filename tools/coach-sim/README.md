@@ -20,6 +20,16 @@ node tools/coach-sim/sim.mjs
 Requires Node, `playwright-core` (installed automatically if missing), and a
 Chromium binary (default `/usr/bin/chromium`, override with `CHROME`).
 
+To compare two versions of the game itself (for example `HEAD` against your
+working copy), give a policy a `game` path; each is instrumented into its own
+copy and played on the same deals:
+
+```bash
+git show HEAD:index.html > /tmp/base.html
+N=2000 POLICIES='[{"name":"base","game":"/tmp/base.html"},{"name":"new","game":"index.html"}]' \
+node tools/coach-sim/sim.mjs
+```
+
 ## Knobs
 
 `build-harness.mjs` patches the game to read these from the URL fragment:
@@ -41,7 +51,10 @@ To add a knob for a new experiment, add its `launchParam(...)` read in
 Per policy: mean team-0 and team-1 round score, mean wilds melded, mean
 canastas, go-out rate, take-pile rate. Each non-baseline policy is also
 compared to the baseline on the same seeds (mean difference, standard error,
-win/loss/tie counts, wild-count difference).
+net difference — our round score minus theirs, which is what wins matches —
+with its standard error, win/loss/tie counts, wild-count difference). Judge a
+change by the net difference: a Coach that raises both teams' scores is not
+better.
 
 ## Notes
 
