@@ -6,12 +6,6 @@
 <title>Canasta</title>
 <meta name="description" content="Classic partnership Canasta with a scoring Coach, AI partners and opponents, animated table, and full hand scorecards">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<meta property="og:title" content="Canasta">
-<meta property="og:description" content="Classic four-handed partnership Canasta with a scoring Coach, AI partners and opponents, an animated table, and full hand scorecards.">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://whelanh.github.io/omarchy-canasta-game/">
-<meta property="og:image" content="https://whelanh.github.io/omarchy-canasta-game/screenshot-light.png">
-<meta name="twitter:card" content="summary_large_image">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
   canvas { display: block; }
@@ -447,7 +441,9 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-const surroundColor = new THREE.Color(PALETTE.mode === 'light' ? '#e8dcc4' : '#2c3543');
+// The room around the table is the theme's background, a shade toward the
+// table so the wood rim stands out against it.
+const surroundColor = new THREE.Color(PALETTE.background).lerp(new THREE.Color(PALETTE.mode === 'light' ? '#000000' : '#ffffff'), 0.05);
 scene.background = surroundColor;
 scene.fog = new THREE.Fog(surroundColor, 30, 70);
 
@@ -2637,6 +2633,8 @@ function build() {
   const woodDark = new THREE.Color('#402b1b');
   const woodRim = new THREE.Color('#6e4a2c');
   const woodLine = new THREE.Color('#b98f5c');
+  // A real card table: wood and green baize in every theme, with the room
+  // around it in the theme's own colours.
   const feltColor = new THREE.Color(PALETTE.mode === 'light' ? '#356b42' : '#2f6240');
   const outer = new THREE.Mesh(new THREE.ShapeGeometry(tableShape(21.9, 13.8, 2.2)), new THREE.MeshBasicMaterial({ color: woodDark }));
   outer.rotation.x = -Math.PI / 2;
