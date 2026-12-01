@@ -10,7 +10,7 @@ No Omarchy install needed. Play the hosted version at:
 
 **https://whelanh.github.io/omarchy-canasta-game/**
 
-The browser version follows your OS or browser light/dark preference. It needs WebGL, a physical keyboard, and internet access for the pinned three.js module.
+The browser version follows your OS or browser light/dark preference. It needs WebGL and a physical keyboard.
 
 ## Install for Omarchy
 
@@ -54,7 +54,7 @@ The left score table shows each team's total and first-meld threshold. A scoreca
 
 ![Hand scorecard](screenshot-scorecard.png)
 
-No build step, local assets, or `fetch()` calls are used. three.js is pinned from a CDN, and the same `index.html` runs from `file://` in Game Vibes and from static hosting such as GitHub Pages. Game Vibes passes the desktop palette in the URL; the browser version uses a built-in light or dark fallback.
+No build step, network access or `fetch()` calls are used. three.js 0.180 comes from the `three.min.js` bundle Game Vibes keeps beside its games (`../three.min.js`); hosted on its own, the page loads the identical copy in this repository instead. The same `index.html` runs from `file://` in Game Vibes and from static hosting such as GitHub Pages. Game Vibes passes the desktop palette in the URL; the browser version uses a built-in light or dark fallback.
 
 ## License
 

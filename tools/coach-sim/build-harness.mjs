@@ -19,11 +19,17 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const gameHtml = path.resolve(here, '..', '..', 'index.html');
 const out = path.join(os.tmpdir(), 'canasta-coach-sim.html');
 
-export function buildHarness(outPath = out) {
-  let html = fs.readFileSync(gameHtml, 'utf8');
+export function buildHarness(outPath = out, inPath = gameHtml) {
+  let html = fs.readFileSync(inPath, 'utf8');
+  // Warn when a knob patch no longer matches the game, so a renamed line does
+  // not silently turn an experiment into a copy of the baseline.
+  const patch = (from, to) => {
+    if (!html.includes(from)) console.warn(`build-harness: patch not applied (${inPath}): ${from.split('\n')[0].trim()}`);
+    html = html.replace(from, to);
+  };
 
   // Strategy knobs, right after COACH_MARGIN.
-  html = html.replace(
+  patch(
     'const COACH_MARGIN = 14;',
     'const COACH_MARGIN = 14;\n'
     + 'const COACH_WILD_PENALTY = Number(launchParam(\'wildpenalty\') ?? 0);\n'
@@ -34,7 +40,7 @@ export function buildHarness(outPath = out) {
   );
 
   // Wild keep bonus (testing whether held wilds are under-valued).
-  html = html.replace(
+  patch(
     '  for (const card of wilds) value += card.meldValue * 0.9 + 10;',
     '  for (const card of wilds) value += card.meldValue * 0.9 + 10 + COACH_WILD_KEEP;'
   );
@@ -42,11 +48,11 @@ export function buildHarness(outPath = out) {
   // Narrow freeze: discarding a wild to deny an opponent a near-complete canasta.
   // A discarded wild blocks the pile, so there is no layoff giveaway; skip the
   // opponent-layoff risk for wilds when freeze is on.
-  html = html.replace(
+  patch(
     '  const oppLayoff = opponentMelds.find(meld => validateLayoff(meld, [card]).ok);',
     '  const oppLayoff = (COACH_FREEZE && card.wild) ? null : opponentMelds.find(meld => validateLayoff(meld, [card]).ok);'
   );
-  html = html.replace(
+  patch(
     'function coachTerminal(state, discard) {\n'
     + '  const hand = state.hand.filter(card => card.id !== discard.id);\n'
     + '  const canasta = coachHasCanasta(state.melds, 0);\n'
@@ -81,13 +87,13 @@ export function buildHarness(outPath = out) {
   );
 
   // Scale the canasta-progress heuristic.
-  html = html.replace(
+  patch(
     '    value += bonus * confidence * (count / 7);\n    if (count === 6) value += 40;',
     '    value += bonus * confidence * (count / 7) * COACH_PROGRESS_SCALE;\n    if (count === 6) value += 40 * COACH_PROGRESS_SCALE;'
   );
 
   // Wild penalty, applied to wilds in unfinished melds.
-  html = html.replace(
+  patch(
     '  if (goingOut) value += 100;\n  return value;',
     '  if (COACH_WILD_PENALTY) {\n'
     + '    for (const meld of ours) {\n'
@@ -132,8 +138,12 @@ window.__canasta = {
   clearKeys: () => { _pressed.clear(); _stepPressed.clear(); },
 };
 `;
-  html = html.replace('renderer.setAnimationLoop(frame);', hook + '\nrenderer.setAnimationLoop(frame);');
+  patch('renderer.setAnimationLoop(frame);', hook + '\nrenderer.setAnimationLoop(frame);');
   fs.writeFileSync(outPath, html);
+  // The game loads three.js from a three.min.js beside it when there is none
+  // in the folder above, so put the repository's copy next to the harness.
+  const three = path.resolve(here, '..', '..', 'three.min.js');
+  if (fs.existsSync(three)) fs.copyFileSync(three, path.join(path.dirname(outPath), 'three.min.js'));
   return outPath;
 }
 

@@ -218,13 +218,10 @@
   #prompt-text { font-size: 16px; line-height: 1.5; }
   #prompt-buttons { margin-top: 16px; display: flex; gap: 10px; justify-content: center; }
 </style>
-<!-- One pinned three.js version. Addons, if any, come from the same version. -->
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
-} }
-</script>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../three.min.js"></script>
 </head>
 <body>
 <div id="hud">
@@ -359,7 +356,14 @@
 </div></div>
 
 <script type="module">
-import * as THREE from 'three';
+// Hosted on its own (GitHub Pages), there is no Game Vibes folder above the
+// page, so load the copy of three.min.js that sits beside it instead.
+if (!globalThis.THREE) {
+  await new Promise((resolve, reject) => {
+    const script = Object.assign(document.createElement('script'), { src: 'three.min.js', onload: resolve, onerror: reject });
+    document.head.append(script);
+  });
+}
 
 // =============================================================================
 // SETTINGS — change these.
